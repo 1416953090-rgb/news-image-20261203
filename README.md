@@ -27,13 +27,15 @@ Sources: Reuters, Associated Press, Agence France-Presse.
 
 ## How it works
 
-`main.py` renders `entry.png` from the stories embedded in the script,
+`render.py` renders `entry.png` from the stories embedded in the script,
 using only the Python standard library and Pillow, with system fonts. No
-network, no clock, no randomness — running it twice writes identical bytes
-to `/output/entry.png` (and a preview copy, `entry.png`, beside the script).
+network, no clock, no randomness — running it twice writes identical bytes.
+The entrypoint `main.py` (standard library only) copies that finished image
+to the output folder.
 
 ```sh
-python3 main.py
+python3 render.py   # redraw entry.png
+python3 main.py     # deliver entry.png to /output
 ```
 
 Output: 1024×1024 PNG, about 116 KiB (limit: 1 MiB).

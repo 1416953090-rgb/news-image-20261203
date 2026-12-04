@@ -92,19 +92,53 @@ def wrap(draw, text, fnt, width):
     return lines
 
 
-def draw_story(draw, x, y, w, story, head_size, body_size, tag_size):
+def draw_tracked(draw, x, y, text, fnt, fill, tracking=2):
+    """Draw text with extra letter spacing, newspaper-kicker style."""
+    for ch in text:
+        draw.text((x, y), ch, font=fnt, fill=fill)
+        x += draw.textlength(ch, font=fnt) + tracking
+    return x
+
+
+def story_height(draw, w, story, head_size, body_size, tag_size):
+    """Pixel height a story block needs at the given sizes."""
+    f_head = font(SANS_BOLD, head_size)
+    f_body = font(SANS, body_size)
+    h = tag_size + 8
+    h += len(wrap(draw, story["headline"], f_head, w)) * (head_size + 5)
+    h += 2
+    h += len(wrap(draw, story["body"], f_body, w)) * (body_size + 6)
+    return h
+
+
+def draw_story(draw, x, y, w, story, head_size, body_size, tag_size, drop_cap=False):
     f_tag = font(SANS_BOLD, tag_size)
     f_head = font(SANS_BOLD, head_size)
     f_body = font(SANS, body_size)
-    draw.text((x, y), story["tag"], font=f_tag, fill=RED)
+    draw_tracked(draw, x, y, story["tag"], f_tag, RED, tracking=2)
     y += tag_size + 8
     for line in wrap(draw, story["headline"], f_head, w):
         draw.text((x, y), line, font=f_head, fill=INK)
-        y += head_size + 4
+        y += head_size + 5
     y += 2
-    for line in wrap(draw, story["body"], f_body, w):
+    body = story["body"]
+    if drop_cap and body:
+        cap = body[0]
+        f_cap = font(SERIF, body_size * 2 + 14)
+        cap_w = draw.textlength(cap, font=f_cap) + 8
+        draw.text((x, y - 6), cap, font=f_cap, fill=NAVY)
+        first, rest = body[1:], ""
+        lines = wrap(draw, first, f_body, w - cap_w)
+        if lines:
+            draw.text((x + cap_w, y), lines[0], font=f_body, fill=(60, 60, 60))
+            y += body_size + 6
+            for line in lines[1:]:
+                draw.text((x + cap_w, y), line, font=f_body, fill=(60, 60, 60))
+                y += body_size + 6
+        return y
+    for line in wrap(draw, body, f_body, w):
         draw.text((x, y), line, font=f_body, fill=(60, 60, 60))
-        y += body_size + 5
+        y += body_size + 6
     return y
 
 
@@ -122,22 +156,34 @@ def render():
     draw.text((W - 36 - draw.textlength("SEVEN STORIES THAT DEFINED THE DAY", font=f_edition), 94),
               "SEVEN STORIES THAT DEFINED THE DAY", font=f_edition, fill=(200, 210, 230))
 
-    # Lead story
+    # Lead story, with a drop cap on its first body letter
     y = 152
-    y = draw_story(draw, 36, y, W - 72, LEAD, 40, 24, 20)
+    y = draw_story(draw, 36, y, W - 72, LEAD, 40, 24, 20, drop_cap=True)
     draw.line([36, y + 10, W - 36, y + 10], fill=RULE, width=2)
     y += 26
 
-    # Grid: 2 columns x 3 rows
+    # Grid: 2 columns x 3 rows, each row as tall as its taller story,
+    # with a horizontal rule between rows like a broadsheet page. Any
+    # leftover height is spread evenly between the rows so the grid
+    # fills the page down to the footer instead of leaving a gap.
     col_w = (W - 72 - 28) // 2
-    row_h = 218
-    for i, story in enumerate(STORIES):
-        cx = 36 + (i % 2) * (col_w + 28)
-        cy = y + (i // 2) * row_h
-        draw_story(draw, cx, cy, col_w, story, 25, 19, 16)
-        if i % 2 == 0:
-            draw.line([cx + col_w + 14, cy, cx + col_w + 14, cy + row_h - 28],
-                      fill=RULE, width=1)
+    rows = [STORIES[r * 2: r * 2 + 2] for r in range(3)]
+    heights = [max(story_height(draw, col_w, s, 26, 20, 16) for s in pair)
+               for pair in rows]
+    grid_bottom = H - 44 - 26
+    leftover = grid_bottom - y - sum(heights)
+    gap = max(26, leftover // 3)
+    for row, pair in enumerate(rows):
+        row_h = heights[row]
+        for col, story in enumerate(pair):
+            cx = 36 + col * (col_w + 28)
+            draw_story(draw, cx, y, col_w, story, 26, 20, 16)
+            if col == 0:
+                draw.line([cx + col_w + 14, y, cx + col_w + 14, y + row_h - 6],
+                          fill=RULE, width=1)
+        y += row_h + gap
+        if row < 2:
+            draw.line([36, y - gap // 2, W - 36, y - gap // 2], fill=RULE, width=1)
 
     # Footer
     fy = H - 44
